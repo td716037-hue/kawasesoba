@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>円高・円安ゲーム（タブレット2〜3人対戦）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;600;700;800&display=swap');
+
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    .dice-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #ffffff, #e2e8f0);
+      border: 2px solid #cbd5e1;
+      box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.2), inset 0 2px 3px rgba(255, 255, 255, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .dice-rolling-anim {
+      border-color: #3b82f6;
+      box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.35), inset 0 2px 4px rgba(255, 255, 255, 0.95);
+    }
+
+    .dice-shake {
+      animation: dice-shake 0.48s infinite;
+    }
+
+    .dice-pop {
+      animation: dice-pop 0.35s ease-out;
+    }
+
+    @keyframes dice-shake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+      20% { transform: translate(-5px, -6px) rotate(-15deg) scale(1.07); }
+      40% { transform: translate(5px, -3px) rotate(14deg) scale(1.09); }
+      60% { transform: translate(-4px, 5px) rotate(-11deg) scale(1.06); }
+      80% { transform: translate(4px, 3px) rotate(10deg) scale(1.07); }
+    }
+
+    @keyframes dice-pop {
+      0% { transform: scale(0.86) rotate(-8deg); }
+      60% { transform: scale(1.13) rotate(4deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    .sheet-grid {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .sheet-grid th,
+    .sheet-grid td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      font-size: 0.8125rem;
+      vertical-align: middle;
+    }
+    .sheet-grid th {
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      font-weight: 700;
+      color: #1e293b;
+      letter-spacing: 0.02em;
+    }
+    .sheet-grid tbody tr:nth-child(even) td:not(.bg-slate-50):not(.bg-blue-50\/70) {
+      background-color: #fafcff;
+    }
+    .sheet-grid tbody tr:hover td:not(.bg-slate-50):not(.bg-blue-50\/70) {
+      background-color: #eff6ff;
+      transition: background-color 0.15s ease;
+    }
+    .rate-value-cell {
+      min-width: 5.5rem;
+      width: 5.5rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .rate-label-cell {
+      min-width: 5.25rem;
+      width: 5.25rem;
+      white-space: nowrap;
+    }
+    .rate-unit-cell {
+      min-width: 2.5rem;
+      width: 2.5rem;
+    }
+    .total-label-nowrap {
+      white-space: nowrap;
+    }
+    .player-pill-active {
+      box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.35);
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body class="min-h-screen py-3 px-2.5 sm:px-5">
+  <div class="max-w-6xl mx-auto space-y-3.5">
+    <!-- ヘッダー・導入文 -->
+    <header class="bg-white/95 backdrop-blur rounded-2xl shadow-xs border border-slate-200/90 p-3.5 sm:p-5 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-baseline gap-2.5">
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            円高・円安ゲーム
+          </h1>
+          <span class="inline-block px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+            中3公民・2〜3人対戦
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onclick="switchTab('import')"
+            id="tab-btn-import"
+            class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-blue-600 text-white shadow-xs"
+          >
+            1回戦：輸入編（2ドル）
+          </button>
+          <button
+            type="button"
+            onclick="switchTab('export')"
+            id="tab-btn-export"
+            class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            2回戦：輸出編（5万円）
+          </button>
+        </div>
+      </div>
+
+      <!-- 折りたたみ可能なルール説明 -->
+      <details class="group bg-slate-50/90 border border-slate-200/80 rounded-xl px-3.5 py-2 text-xs sm:text-[13px] text-slate-700">
+        <summary class="font-bold text-slate-800 cursor-pointer select-none flex items-center justify-between list-none">
+          <span>ルール確認（1ドル=100円スタート・各10回・最大2個・目標6個・2〜6円高/8〜12円安/7アクシデント/ぞろ目2倍）</span>
+          <span class="text-[11px] font-extrabold text-blue-600 group-open:hidden">開く</span>
+          <span class="text-[11px] font-extrabold text-slate-500 hidden group-open:inline">閉じる</span>
+        </summary>
+        <div class="mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2 leading-relaxed">
+          <p class="font-semibold text-slate-900">
+            為替レートは1ドル＝100円でスタート。順番にサイコロを振り、為替レートの変動を見ながら「買う」「売る」タイミングを自分で判断します。
+          </p>
+          <p class="text-xs text-blue-900 bg-blue-50/90 border border-blue-200/80 rounded-lg px-3 py-1.5 font-medium">
+            ☆お菓子・ゲーム機は<strong>6個</strong>買い（売り）ましょう（各プレイヤー<strong>10回</strong>・1回最大<strong>2個</strong>）。
+          </p>
+          <ul class="list-disc pl-5 space-y-0.5 text-xs text-slate-700">
+            <li>「2〜6」＝<span class="underline font-bold text-emerald-700">5円円高</span>　／　「8〜12」＝<span class="underline font-bold text-rose-700">5円円安</span></li>
+            <li>「7」＝<span class="underline font-bold text-purple-700">アクシデントチャレンジ</span>（自分で2個振って番号2〜12を決定）</li>
+            <li>ぞろ目（同じ目）＝変動幅<strong>2倍</strong>（10円円高／10円円安）</li>
+          </ul>
+        </div>
+      </details>
+    </header>
+
+    <!-- 1回戦（輸入編）セクション -->
+    <section id="section-import" class="bg-white rounded-2xl shadow-xs border border-slate-200/90 p-3.5 sm:p-5 space-y-3.5">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">
+          【1回戦】輸入編：2ドルのお菓子を安く買おう
+        </h2>
+        <span class="text-xs text-slate-500 font-medium">円高ほど日本円の支払いが安く（合計金額が少ないほど上位）</span>
+      </div>
+
+      <!-- 人数切替・現在の手番・スコアボード（1回戦） -->
+      <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-extrabold text-slate-600 mr-0.5">人数：</span>
+            <button
+              type="button"
+              id="import-count-2"
+              onclick="setPlayerCount('import', 2)"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+            >
+              2人
+            </button>
+            <button
+              type="button"
+              id="import-count-3"
+              onclick="setPlayerCount('import', 3)"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+            >
+              3人
+            </button>
+          </div>
+          <div id="import-turn-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white">
+            現在の手番：プレイヤーA
+          </div>
+        </div>
+
+        <div id="import-scoreboard" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+      </div>
+
+      <!-- ステータス＆サイコロ操作パネル（1回戦） -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <div class="lg:col-span-4 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-col justify-between gap-2">
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">現在レート</div>
+              <div id="import-rate" class="text-base sm:text-lg font-extrabold text-blue-700">100円</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">手番回数</div>
+              <div id="import-rolls" class="text-base sm:text-lg font-extrabold text-slate-900">0 / 10</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">購入数</div>
+              <div id="import-bought" class="text-base sm:text-lg font-extrabold text-emerald-700">0 / 6個</div>
+            </div>
+          </div>
+          <div class="bg-blue-50/90 border border-blue-200/80 rounded-lg px-2.5 py-1.5 text-xs font-bold text-blue-950" id="import-unit-price">
+            今のレートでの1個あたりの値段：200円（2ドル × 100円）
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <div class="text-center">
+                <div id="import-dice-1" class="dice-box">
+                  <span class="text-2xl">🎲</span>
+                </div>
+                <div class="mt-0.5 text-[11px] font-bold text-slate-600">左：<span id="import-dice-1-num" class="text-xs text-slate-900">-</span></div>
+              </div>
+              <div class="text-center">
+                <div id="import-dice-2" class="dice-box">
+                  <span class="text-2xl">🎲</span>
+                </div>
+                <div class="mt-0.5 text-[11px] font-bold text-slate-600">右：<span id="import-dice-2-num" class="text-xs text-slate-900">-</span></div>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-[210px] space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  id="import-roll-btn"
+                  onclick="rollDice('import')"
+                  class="px-4 py-2.5 rounded-xl font-extrabold text-sm bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-xs cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed transition"
+                >
+                  サイコロを振る
+                </button>
+                <button
+                  type="button"
+                  onclick="resetGame('import')"
+                  class="px-3 py-2.5 rounded-xl font-bold text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer transition"
+                >
+                  リセット
+                </button>
+              </div>
+
+              <div id="import-dice-detail" class="bg-white border border-slate-200/90 rounded-lg px-2.5 py-1.5 text-xs">
+                <span class="font-semibold text-slate-500">左：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+                <span class="font-semibold text-slate-500">右：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+                <span class="font-semibold text-slate-500">合計：</span><span class="font-extrabold text-blue-800">-</span>
+              </div>
+            </div>
+          </div>
+
+          <p id="import-dice-msg" class="text-xs sm:text-[13px] font-semibold text-slate-800 bg-white border border-slate-200/90 rounded-lg px-3 py-2">
+            まずは「サイコロを振る」を押してレートを変動させましょう。
+          </p>
+
+          <!-- 購入個数ボタン -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-700" id="import-trade-label">今回の購入数：</span>
+            <button
+              type="button"
+              id="import-qty-0"
+              onclick="chooseTrade('import', 0)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-slate-700 hover:bg-slate-800 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              0個（見送る）
+            </button>
+            <button
+              type="button"
+              id="import-qty-1"
+              onclick="chooseTrade('import', 1)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              1個買う
+            </button>
+            <button
+              type="button"
+              id="import-qty-2"
+              onclick="chooseTrade('import', 2)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              2個買う
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- アクシデント通知バナー（1回戦） -->
+      <div id="import-accident-banner" class="hidden rounded-xl border-2 border-purple-400 bg-purple-50 p-3 text-xs sm:text-sm text-purple-950 space-y-1"></div>
+
+      <!-- 結果発表（順位発表）パネル（1回戦） -->
+      <div id="import-result-panel" class="hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-blue-50 p-4 shadow-xs space-y-3"></div>
+
+      <!-- プレイヤー別記録タブ＆1回戦 記録表 -->
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="import-sheet-tabs" class="flex flex-wrap gap-1.5"></div>
+          <span id="import-sheet-caption" class="text-xs font-bold text-slate-500">プレイヤーAの記録表を表示中</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5 items-start">
+          <div class="col-span-1 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="sheet-grid text-center">
+              <thead>
+                <tr>
+                  <th class="total-label-nowrap">お菓子の個数</th>
+                  <th colspan="2" class="total-label-nowrap">輸入時の為替レート</th>
+                  <th colspan="2" class="total-label-nowrap">日本円の値段</th>
+                  <th rowspan="2" class="bg-blue-50 total-label-nowrap">輸入した合計</th>
+                </tr>
+              </thead>
+              <tbody id="import-items-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="col-span-1 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="sheet-grid text-center">
+              <thead>
+                <tr>
+                  <th colspan="6">為替レート</th>
+                </tr>
+              </thead>
+              <tbody id="import-rates-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2回戦（輸出編）セクション -->
+    <section id="section-export" class="hidden bg-white rounded-2xl shadow-xs border border-slate-200/90 p-3.5 sm:p-5 space-y-3.5">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">
+          【2回戦】輸出編：5万円のゲーム機を安く売ろう
+        </h2>
+        <span class="text-xs text-slate-500 font-medium">5万円固定のため、レートが高いほど米国のドル価格は安く買いやすい</span>
+      </div>
+
+      <!-- 人数切替・現在の手番・スコアボード（2回戦） -->
+      <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-extrabold text-slate-600 mr-0.5">人数：</span>
+            <button
+              type="button"
+              id="export-count-2"
+              onclick="setPlayerCount('export', 2)"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+            >
+              2人
+            </button>
+            <button
+              type="button"
+              id="export-count-3"
+              onclick="setPlayerCount('export', 3)"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+            >
+              3人
+            </button>
+          </div>
+          <div id="export-turn-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white">
+            現在の手番：プレイヤーA
+          </div>
+        </div>
+
+        <div id="export-scoreboard" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+      </div>
+
+      <!-- ステータス＆サイコロ操作パネル（2回戦） -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <div class="lg:col-span-4 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-col justify-between gap-2">
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">現在レート</div>
+              <div id="export-rate" class="text-base sm:text-lg font-extrabold text-blue-700">100円</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">手番回数</div>
+              <div id="export-rolls" class="text-base sm:text-lg font-extrabold text-slate-900">0 / 10</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-slate-200/90">
+              <div class="text-[10px] text-slate-500 font-bold">輸出数</div>
+              <div id="export-sold" class="text-base sm:text-lg font-extrabold text-emerald-700">0 / 6個</div>
+            </div>
+          </div>
+          <div class="bg-blue-50/90 border border-blue-200/80 rounded-lg px-2.5 py-1.5 text-xs font-bold text-blue-950" id="export-unit-price">
+            今のレートでの1個あたりの値段：500.00ドル（50,000円 ÷ 100円）
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <div class="text-center">
+                <div id="export-dice-1" class="dice-box">
+                  <span class="text-2xl">🎲</span>
+                </div>
+                <div class="mt-0.5 text-[11px] font-bold text-slate-600">左：<span id="export-dice-1-num" class="text-xs text-slate-900">-</span></div>
+              </div>
+              <div class="text-center">
+                <div id="export-dice-2" class="dice-box">
+                  <span class="text-2xl">🎲</span>
+                </div>
+                <div class="mt-0.5 text-[11px] font-bold text-slate-600">右：<span id="export-dice-2-num" class="text-xs text-slate-900">-</span></div>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-[210px] space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  id="export-roll-btn"
+                  onclick="rollDice('export')"
+                  class="px-4 py-2.5 rounded-xl font-extrabold text-sm bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-xs cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed transition"
+                >
+                  サイコロを振る
+                </button>
+                <button
+                  type="button"
+                  onclick="resetGame('export')"
+                  class="px-3 py-2.5 rounded-xl font-bold text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer transition"
+                >
+                  リセット
+                </button>
+              </div>
+
+              <div id="export-dice-detail" class="bg-white border border-slate-200/90 rounded-lg px-2.5 py-1.5 text-xs">
+                <span class="font-semibold text-slate-500">左：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+                <span class="font-semibold text-slate-500">右：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+                <span class="font-semibold text-slate-500">合計：</span><span class="font-extrabold text-blue-800">-</span>
+              </div>
+            </div>
+          </div>
+
+          <p id="export-dice-msg" class="text-xs sm:text-[13px] font-semibold text-slate-800 bg-white border border-slate-200/90 rounded-lg px-3 py-2">
+            まずは「サイコロを振る」を押してレートを変動させましょう。
+          </p>
+
+          <!-- 輸出個数ボタン -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-700" id="export-trade-label">今回の輸出数：</span>
+            <button
+              type="button"
+              id="export-qty-0"
+              onclick="chooseTrade('export', 0)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-slate-700 hover:bg-slate-800 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              0個（見送る）
+            </button>
+            <button
+              type="button"
+              id="export-qty-1"
+              onclick="chooseTrade('export', 1)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              1個売る
+            </button>
+            <button
+              type="button"
+              id="export-qty-2"
+              onclick="chooseTrade('export', 2)"
+              disabled
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+            >
+              2個売る
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- アクシデント通知バナー（2回戦） -->
+      <div id="export-accident-banner" class="hidden rounded-xl border-2 border-purple-400 bg-purple-50 p-3 text-xs sm:text-sm text-purple-950 space-y-1"></div>
+
+      <!-- 結果発表（順位発表）パネル（2回戦） -->
+      <div id="export-result-panel" class="hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-blue-50 p-4 shadow-xs space-y-3"></div>
+
+      <!-- プレイヤー別記録タブ＆2回戦 記録表 -->
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="export-sheet-tabs" class="flex flex-wrap gap-1.5"></div>
+          <span id="export-sheet-caption" class="text-xs font-bold text-slate-500">プレイヤーAの記録表を表示中</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5 items-start">
+          <div class="col-span-1 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="sheet-grid text-center">
+              <thead>
+                <tr>
+                  <th class="total-label-nowrap">ゲーム機の個数</th>
+                  <th colspan="2" class="total-label-nowrap">輸出時の為替レート</th>
+                  <th colspan="2" class="total-label-nowrap">米国の値段</th>
+                  <th rowspan="2" class="bg-blue-50 total-label-nowrap">輸出した合計</th>
+                </tr>
+              </thead>
+              <tbody id="export-items-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="col-span-1 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="sheet-grid text-center">
+              <thead>
+                <tr>
+                  <th colspan="6">為替レート</th>
+                </tr>
+              </thead>
+              <tbody id="export-rates-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- アクシデントチャレンジ一覧表 -->
+    <details class="group bg-white rounded-2xl shadow-xs border border-slate-200/90 p-3.5 sm:p-5">
+      <summary class="text-sm sm:text-base font-extrabold text-slate-900 cursor-pointer select-none flex items-center justify-between list-none">
+        <span>⚡ アクシデントチャレンジ一覧表（合計「7」で2個振って番号2〜12を決定）</span>
+        <span class="text-xs font-extrabold text-purple-600 group-open:hidden">一覧を開く</span>
+        <span class="text-xs font-extrabold text-slate-500 hidden group-open:inline">閉じる</span>
+      </summary>
+      <div class="mt-3 overflow-x-auto">
+        <table class="sheet-grid text-left">
+          <thead>
+            <tr>
+              <th class="w-20 text-center">番号</th>
+              <th>アクシデント内容</th>
+              <th class="w-32 text-center">為替の変動</th>
+            </tr>
+          </thead>
+          <tbody id="accident-list-tbody"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <script>
+    const INITIAL_RATE = 100;
+    const MIN_RATE = 50;
+    const MAX_RATE = 200;
+    const TARGET_UNITS = 6;
+    const MAX_ROLLS_PER_ROUND = 10;
+    const IMPORT_UNIT_USD = 2;
+    const EXPORT_UNIT_JPY = 50000;
+
+    const DICE_FACES = {
+      1: "⚀",
+      2: "⚁",
+      3: "⚂",
+      4: "⚃",
+      5: "⚄",
+      6: "⚅"
+    };
+
+    const ACCIDENT_BY_SUM = {
+      2: { sum: 2, text: "アメリカで政治不信となるできごとが起こる。", delta: -20, label: "20円円高" },
+      3: { sum: 3, text: "日本政府の政策により、金利（利子）が1％上昇する。", delta: -10, label: "10円円高" },
+      4: { sum: 4, text: "日本と中国の間で領土問題が起こり、不穏な動きが起こる。", delta: 20, label: "20円円安" },
+      5: { sum: 5, text: "アメリカの大都市で事故が起こり、一時営業がストップする。", delta: 5, label: "5円円安" },
+      6: { sum: 6, text: "アメリカで格安電気自動車が開発され、需要が伸びる。", delta: 20, label: "20円円安" },
+      7: { sum: 7, text: "石油産油国で紛争が起こり、石油価格が上昇", delta: 10, label: "10円円安" },
+      8: { sum: 8, text: "A国で企業農家によって新種の食品が発明され、売り上げを伸ばす。", delta: 30, label: "30円円安" },
+      9: { sum: 9, text: "J国の理化学研究所が、新しい再生細胞開発に成功。", delta: -10, label: "10円円高" },
+      10: { sum: 10, text: "A国大リーグで大谷翔平選手がMVPを獲得。", delta: 0, label: "0円" },
+      11: { sum: 11, text: "J国のアイドルグループがSNSでバズり、A国で流行する。", delta: -5, label: "5円円高" },
+      12: { sum: 12, text: "戸田東中学校のI教諭が、宝くじで5000万円当たる。", delta: -30, label: "30円円高" }
+    };
+
+    const PLAYER_NAMES = ["プレイヤーA", "プレイヤーB", "プレイヤーC"];
+
+    function createPlayerSheet() {
+      return {
+        rollCount: 0,
+        tradedCount: 0,
+        finished: false,
+        rateHistory: Array(MAX_ROLLS_PER_ROUND).fill(null),
+        unitRecords: Array.from({ length: TARGET_UNITS }, (_, idx) => ({
+          unitNo: idx + 1,
+          rate: null,
+          amount: null
+        }))
+      };
+    }
+
+    function createRoundState(playerCount = 2) {
+      const safeCount = playerCount === 3 ? 3 : 2;
+      return {
+        playerCount: safeCount,
+        currentPlayerIdx: 0,
+        viewedPlayerIdx: 0,
+        rate: INITIAL_RATE,
+        awaitingTrade: false,
+        awaitingAccidentRoll: false,
+        isRolling: false,
+        finished: false,
+        lastDice1: null,
+        lastDice2: null,
+        lastSum: null,
+        lastMove: null,
+        lastAccident: null,
+        lastAccidentDice1: null,
+        lastAccidentDice2: null,
+        players: Array.from({ length: safeCount }, () => createPlayerSheet())
+      };
+    }
+
+    const state = {
+      import: createRoundState(2),
+      export: createRoundState(2)
+    };
+
+    let activeTabMode = "import";
+
+    const rollTimers = {
+      import: null,
+      export: null
+    };
+
+    function getActivePlayer(roundState) {
+      if (!roundState || !Array.isArray(roundState.players) || roundState.players.length === 0) {
+        return createPlayerSheet();
+      }
+      const maxIdx = roundState.players.length - 1;
+      const rawIdx = Number.isInteger(roundState.currentPlayerIdx) ? roundState.currentPlayerIdx : 0;
+      const idx = Math.min(maxIdx, Math.max(0, rawIdx));
+      roundState.currentPlayerIdx = idx;
+      return roundState.players[idx];
+    }
+
+    function isPlayerDone(player) {
+      if (!player) return true;
+      const traded = Number(player.tradedCount) || 0;
+      const rolls = Number(player.rollCount) || 0;
+      return Boolean(player.finished || traded >= TARGET_UNITS || rolls >= MAX_ROLLS_PER_ROUND);
+    }
+
+    function findNextActivePlayerIndex(roundState, fromIndex) {
+      if (!roundState || !Array.isArray(roundState.players) || roundState.players.length === 0) {
+        return -1;
+      }
+      const count = roundState.players.length;
+      const safeFrom = Number.isInteger(fromIndex) ? ((fromIndex % count) + count) % count : 0;
+      for (let offset = 1; offset <= count; offset++) {
+        const candidateIdx = (safeFrom + offset) % count;
+        const candidate = roundState.players[candidateIdx];
+        if (!isPlayerDone(candidate)) {
+          return candidateIdx;
+        }
+      }
+      return -1;
+    }
+
+    function getPlayerTotalAmount(player) {
+      if (!player || !Array.isArray(player.unitRecords)) return 0;
+      const sum = player.unitRecords.reduce(
+        (acc, r) => acc + (r && typeof r.amount === "number" && Number.isFinite(r.amount) ? r.amount : 0),
+        0
+      );
+      return Number.isFinite(sum) ? Number(sum.toFixed(6)) : 0;
+    }
+
+    function getRankedPlayers(roundState) {
+      if (!roundState || !Array.isArray(roundState.players)) return [];
+      const rows = roundState.players.map((p, idx) => ({
+        playerIdx: idx,
+        name: PLAYER_NAMES[idx] || `プレイヤー${idx + 1}`,
+        totalAmount: getPlayerTotalAmount(p),
+        tradedCount: Number(p.tradedCount) || 0,
+        rollCount: Number(p.rollCount) || 0
+      }));
+
+      // 1回戦（輸入編）・2回戦（輸出編）ともに合計値が小さい（安い・買いやすい）ほど上位
+      rows.sort((a, b) => {
+        if (a.totalAmount !== b.totalAmount) {
+          return a.totalAmount - b.totalAmount;
+        }
+        if (b.tradedCount !== a.tradedCount) {
+          return b.tradedCount - a.tradedCount;
+        }
+        return a.rollCount - b.rollCount;
+      });
+
+      let currentRank = 1;
+      return rows.map((row, idx) => {
+        if (idx > 0 && Math.abs(row.totalAmount - rows[idx - 1].totalAmount) > 1e-9) {
+          currentRank = idx + 1;
+        }
+        return {
+          ...row,
+          rank: currentRank
+        };
+      });
+    }
+
+    function resetDiceVisuals(mode) {
+      const targetMode = mode === "export" ? "export" : "import";
+      const d1El = document.getElementById(`${targetMode}-dice-1`);
+      const d2El = document.getElementById(`${targetMode}-dice-2`);
+      [d1El, d2El].forEach((el) => {
+        if (!el) return;
+        el.classList.remove("dice-shake", "dice-rolling-anim", "dice-pop");
+        const span = el.querySelector("span:first-child");
+        if (span) span.textContent = "🎲";
+      });
+    }
+
+    function proceedToExportRound() {
+      const importCount = state.import?.playerCount === 3 ? 3 : 2;
+      clearAllRollTimers();
+      state.export = createRoundState(importCount);
+      resetDiceVisuals("import");
+      resetDiceVisuals("export");
+
+      const msgEl = document.getElementById("export-dice-msg");
+      if (msgEl) {
+        msgEl.textContent = `1回戦の結果を受けて2回戦（輸出編・${importCount}人プレイ）を開始しました！まずはプレイヤーAが「サイコロを振る」を押しましょう。`;
+      }
+
+      switchTab("export");
+    }
+
+    function clearRollTimer(mode) {
+      if (rollTimers[mode] !== null && rollTimers[mode] !== undefined) {
+        window.clearInterval(rollTimers[mode]);
+        rollTimers[mode] = null;
+      }
+    }
+
+    function clearAllRollTimers() {
+      clearRollTimer("import");
+      clearRollTimer("export");
+    }
+
+    function normalizeRate(rawRate) {
+      const num = Number(rawRate);
+      if (!Number.isFinite(num)) return INITIAL_RATE;
+      return Math.min(MAX_RATE, Math.max(MIN_RATE, Math.round(num)));
+    }
+
+    function evaluateDiceMovement(dice1, dice2) {
+      const d1 = Math.min(6, Math.max(1, Number(dice1) || 1));
+      const d2 = Math.min(6, Math.max(1, Number(dice2) || 1));
+      const sum = d1 + d2;
+      const isDouble = d1 === d2;
+
+      if (sum === 7) {
+        return {
+          sum,
+          isDouble,
+          isSevenAccident: true,
+          deltaRate: 0,
+          label: "アクシデントチャレンジ（合計7）",
+          accidentDetail: null
+        };
+      }
+
+      const multiplier = isDouble ? 2 : 1;
+
+      if (sum >= 2 && sum <= 6) {
+        const deltaRate = -5 * multiplier;
+        return {
+          sum,
+          isDouble,
+          isSevenAccident: false,
+          deltaRate,
+          label: `${Math.abs(deltaRate)}円円高`,
+          accidentDetail: null
+        };
+      }
+
+      const deltaRate = 5 * multiplier;
+      return {
+        sum,
+        isDouble,
+        isSevenAccident: false,
+        deltaRate,
+        label: `${deltaRate}円円安`,
+        accidentDetail: null
+      };
+    }
+
+    function applyRateChange(currentRate, deltaRate) {
+      const safeCurrent = normalizeRate(currentRate);
+      const safeDelta = Number.isFinite(Number(deltaRate)) ? Number(deltaRate) : 0;
+      return normalizeRate(safeCurrent + safeDelta);
+    }
+
+    function updateRateRecordAtCurrentRoll(mode, newRate) {
+      const s = state[mode];
+      if (!s) return;
+      const p = getActivePlayer(s);
+      if (!p || !Array.isArray(p.rateHistory)) return;
+      const safeRate = normalizeRate(newRate);
+      const historyIdx = p.rollCount > 0
+        ? Math.min(MAX_ROLLS_PER_ROUND - 1, p.rollCount - 1)
+        : 0;
+      s.rate = safeRate;
+      p.rateHistory[historyIdx] = safeRate;
+    }
+
+    function recordUnitsForPlayer(mode, player, qty, rate) {
+      if (!player || !Array.isArray(player.unitRecords)) return 0;
+      const remainingUnits = Math.max(0, TARGET_UNITS - (Number(player.tradedCount) || 0));
+      const actualQty = Math.min(Math.max(0, Number(qty) || 0), remainingUnits);
+      const safeRate = normalizeRate(rate);
+
+      for (let i = 0; i < actualQty; i++) {
+        if (player.tradedCount >= TARGET_UNITS) break;
+        const slot = player.unitRecords[player.tradedCount];
+        if (!slot) break;
+        slot.rate = safeRate;
+        const rawAmount = mode === "import"
+          ? IMPORT_UNIT_USD * safeRate
+          : EXPORT_UNIT_JPY / safeRate;
+        slot.amount = Number.isFinite(rawAmount) ? Number(rawAmount.toFixed(6)) : 0;
+        player.tradedCount += 1;
+      }
+      return actualQty;
+    }
+
+    function advanceTurnOrFinishRound(mode, statusMessage) {
+      const targetMode = mode === "export" ? "export" : "import";
+      const s = state[targetMode];
+      if (!s) return;
+
+      const currentP = getActivePlayer(s);
+      if (currentP && (currentP.tradedCount >= TARGET_UNITS || currentP.rollCount >= MAX_ROLLS_PER_ROUND)) {
+        currentP.finished = true;
+      }
+
+      s.awaitingTrade = false;
+      s.awaitingAccidentRoll = false;
+
+      const nextIdx = findNextActivePlayerIndex(s, s.currentPlayerIdx);
+      const msgEl = document.getElementById(`${targetMode}-dice-msg`);
+
+      if (nextIdx === -1) {
+        s.finished = true;
+        render(targetMode);
+        if (msgEl) {
+          msgEl.textContent = statusMessage || "全員の取引が終了しました！結果発表（順位発表）を確認しましょう。";
+        }
+      } else {
+        s.currentPlayerIdx = nextIdx;
+        s.viewedPlayerIdx = nextIdx;
+        render(targetMode);
+        const nextPlayerName = PLAYER_NAMES[nextIdx] || "次のプレイヤー";
+        if (msgEl) {
+          msgEl.textContent = statusMessage || `次は${nextPlayerName}の番です。「サイコロを振る」を押してください。`;
+        }
+      }
+    }
+
+    function applyMandatoryFinalUnitsIfNeeded(mode, player, rate) {
+      if (!player || player.rollCount < MAX_ROLLS_PER_ROUND) {
+        return { forced: false, forcedQty: 0 };
+      }
+      const remaining = Math.max(0, TARGET_UNITS - (Number(player.tradedCount) || 0));
+      if (remaining <= 0) {
+        return { forced: false, forcedQty: 0 };
+      }
+      const forcedQty = recordUnitsForPlayer(mode, player, remaining, rate);
+      player.finished = true;
+      return { forced: forcedQty > 0, forcedQty };
+    }
+
+    function switchTab(mode) {
+      const targetMode = mode === "export" ? "export" : "import";
+      if (activeTabMode !== targetMode) {
+        clearRollTimer(activeTabMode);
+        if (state[activeTabMode] && state[activeTabMode].isRolling) {
+          state[activeTabMode].isRolling = false;
+        }
+      }
+      activeTabMode = targetMode;
+
+      const isImport = targetMode === "import";
+      const sectionImport = document.getElementById("section-import");
+      const sectionExport = document.getElementById("section-export");
+      if (sectionImport) sectionImport.classList.toggle("hidden", !isImport);
+      if (sectionExport) sectionExport.classList.toggle("hidden", isImport);
+
+      const importBtn = document.getElementById("tab-btn-import");
+      const exportBtn = document.getElementById("tab-btn-export");
+
+      if (importBtn) {
+        importBtn.className = isImport
+          ? "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-blue-600 text-white shadow-xs"
+          : "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200";
+      }
+
+      if (exportBtn) {
+        exportBtn.className = !isImport
+          ? "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-blue-600 text-white shadow-xs"
+          : "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200";
+      }
+      render(targetMode);
+    }
+
+    function setPlayerCount(mode, count) {
+      const targetMode = mode === "export" ? "export" : "import";
+      const safeCount = count === 3 ? 3 : 2;
+      if (!state[targetMode]) return;
+      clearRollTimer(targetMode);
+      state[targetMode] = createRoundState(safeCount);
+      resetDiceVisuals(targetMode);
+      const msgEl = document.getElementById(`${targetMode}-dice-msg`);
+      if (msgEl) {
+        msgEl.textContent = `${safeCount}人プレイで開始しました。まずはプレイヤーAが「サイコロを振る」を押しましょう。`;
+      }
+      render(targetMode);
+    }
+
+    function selectViewedPlayer(mode, playerIdx) {
+      const targetMode = mode === "export" ? "export" : "import";
+      const s = state[targetMode];
+      const numericIdx = Number(playerIdx);
+      if (!s || !Array.isArray(s.players) || s.players.length === 0 || !Number.isInteger(numericIdx) || numericIdx < 0 || numericIdx >= s.players.length) return;
+      s.viewedPlayerIdx = numericIdx;
+      render(targetMode);
+    }
+
+    function resetGame(mode) {
+      const targetMode = mode === "export" ? "export" : "import";
+      if (!state[targetMode]) return;
+      const keepCount = state[targetMode].playerCount === 3 ? 3 : 2;
+      clearRollTimer(targetMode);
+      state[targetMode] = createRoundState(keepCount);
+      resetDiceVisuals(targetMode);
+
+      const msgEl = document.getElementById(`${targetMode}-dice-msg`);
+      if (msgEl) {
+        msgEl.textContent = "まずは「サイコロを振る」を押してレートを変動させましょう。";
+      }
+      render(targetMode);
+    }
+
+    function rollDice(mode) {
+      try {
+        const targetMode = mode === "export" ? "export" : "import";
+        const s = state[targetMode];
+        const activePlayer = getActivePlayer(s);
+        if (!s || !activePlayer || s.finished || s.awaitingTrade || s.awaitingAccidentRoll || s.isRolling || isPlayerDone(activePlayer)) {
+          return;
+        }
+
+        clearRollTimer(targetMode);
+        s.isRolling = true;
+        s.lastMove = null;
+        s.lastAccident = null;
+        s.lastAccidentDice1 = null;
+        s.lastAccidentDice2 = null;
+
+        const dice1El = document.getElementById(`${targetMode}-dice-1`);
+        const dice2El = document.getElementById(`${targetMode}-dice-2`);
+        const dice1NumEl = document.getElementById(`${targetMode}-dice-1-num`);
+        const dice2NumEl = document.getElementById(`${targetMode}-dice-2-num`);
+        const detailEl = document.getElementById(`${targetMode}-dice-detail`);
+        const msgEl = document.getElementById(`${targetMode}-dice-msg`);
+        const rollBtn = document.getElementById(`${targetMode}-roll-btn`);
+
+        if (rollBtn) rollBtn.disabled = true;
+
+        [dice1El, dice2El].forEach((el) => {
+          if (!el) return;
+          el.classList.remove("dice-pop", "dice-shake", "dice-rolling-anim");
+          void el.offsetWidth;
+          el.classList.add("dice-shake", "dice-rolling-anim");
+        });
+
+        const finalDice1 = Math.floor(Math.random() * 6) + 1;
+        const finalDice2 = Math.floor(Math.random() * 6) + 1;
+
+        let tick = 0;
+        const totalTicks = 8;
+
+        const updateRollingFrame = (d1, d2, isFinal) => {
+          if (dice1El) {
+            const icon1 = dice1El.querySelector("span:first-child");
+            if (icon1) icon1.textContent = DICE_FACES[d1] || "🎲";
+          }
+          if (dice2El) {
+            const icon2 = dice2El.querySelector("span:first-child");
+            if (icon2) icon2.textContent = DICE_FACES[d2] || "🎲";
+          }
+          if (dice1NumEl) dice1NumEl.textContent = String(d1);
+          if (dice2NumEl) dice2NumEl.textContent = String(d2);
+
+          const sumVal = d1 + d2;
+          const isDouble = d1 === d2;
+          if (detailEl) {
+            detailEl.innerHTML = `
+              <span class="font-semibold text-slate-600">左：</span><span class="font-extrabold text-slate-900 mr-2.5">${d1}</span>
+              <span class="font-semibold text-slate-600">右：</span><span class="font-extrabold text-slate-900 mr-2.5">${d2}</span>
+              <span class="font-semibold text-slate-600">合計：</span><span class="font-extrabold text-blue-800 mr-2">${sumVal}</span>
+              ${isDouble ? `<span class="inline-block px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">ぞろ目</span>` : ""}
+            `;
+          }
+          if (msgEl && !isFinal) {
+            msgEl.textContent = `${PLAYER_NAMES[s.currentPlayerIdx]}がサイコロを振っています...（左：${d1}・右：${d2}・合計：${sumVal}）`;
+          }
+        };
+
+        updateRollingFrame(
+          Math.floor(Math.random() * 6) + 1,
+          Math.floor(Math.random() * 6) + 1,
+          false
+        );
+
+        rollTimers[targetMode] = window.setInterval(() => {
+          try {
+            tick += 1;
+            const isFinal = tick >= totalTicks;
+            const d1 = isFinal ? finalDice1 : (Math.floor(Math.random() * 6) + 1);
+            const d2 = isFinal ? finalDice2 : (Math.floor(Math.random() * 6) + 1);
+
+            updateRollingFrame(d1, d2, isFinal);
+
+            if (isFinal) {
+              clearRollTimer(targetMode);
+
+              const currentP = getActivePlayer(s);
+              const move = evaluateDiceMovement(finalDice1, finalDice2);
+              const isAccidentSum = move.isSevenAccident;
+              const nextRate = isAccidentSum ? normalizeRate(s.rate) : applyRateChange(s.rate, move.deltaRate);
+              const rollIndex = Math.min(MAX_ROLLS_PER_ROUND - 1, currentP.rollCount);
+
+              s.rate = nextRate;
+              currentP.rateHistory[rollIndex] = nextRate;
+              currentP.rollCount = Math.min(MAX_ROLLS_PER_ROUND, currentP.rollCount + 1);
+              s.lastDice1 = finalDice1;
+              s.lastDice2 = finalDice2;
+              s.lastSum = move.sum;
+              s.lastMove = move;
+              s.lastAccident = null;
+              s.lastAccidentDice1 = null;
+              s.lastAccidentDice2 = null;
+              s.isRolling = false;
+              s.viewedPlayerIdx = s.currentPlayerIdx;
+
+              [dice1El, dice2El].forEach((el) => {
+                if (!el) return;
+                el.classList.remove("dice-shake", "dice-rolling-anim", "dice-pop");
+                void el.offsetWidth;
+                el.classList.add("dice-pop");
+              });
+
+              const playerLabel = PLAYER_NAMES[s.currentPlayerIdx] || "プレイヤー";
+              const actionWord = targetMode === "import" ? "購入" : "輸出";
+
+              if (isAccidentSum) {
+                s.awaitingAccidentRoll = true;
+                s.awaitingTrade = false;
+                render(targetMode);
+                if (msgEl) {
+                  msgEl.textContent =
+                    `${playerLabel}（${currentP.rollCount}/${MAX_ROLLS_PER_ROUND}回目）：左 ${finalDice1}・右 ${finalDice2}・合計 7！アクシデントチャレンジ発生！「アクシデントのサイコロを振る」を押しましょう。`;
+                }
+              } else {
+                const forcedResult = applyMandatoryFinalUnitsIfNeeded(targetMode, currentP, s.rate);
+                const moveSummary = move.isDouble
+                  ? `ぞろ目のため2倍の${move.label}`
+                  : move.label;
+
+                if (forcedResult.forced) {
+                  const summaryText = `${playerLabel}（${currentP.rollCount}/${MAX_ROLLS_PER_ROUND}回目）：左 ${finalDice1}・右 ${finalDice2}・合計 ${move.sum}（${moveSummary}）→ 1ドル＝${s.rate}円。10回目のため残り${forcedResult.forcedQty}個を${actionWord}しました。`;
+                  advanceTurnOrFinishRound(targetMode, summaryText);
+                } else {
+                  s.awaitingAccidentRoll = false;
+                  s.awaitingTrade = true;
+                  render(targetMode);
+                  if (msgEl) {
+                    msgEl.textContent =
+                      `${playerLabel}（${currentP.rollCount}/${MAX_ROLLS_PER_ROUND}回目）：左 ${finalDice1}・右 ${finalDice2}・合計 ${move.sum}（${moveSummary}）→ 為替レートは 1ドル＝${s.rate}円 になりました。今回の取引個数を選んでください。`;
+                  }
+                }
+              }
+            }
+          } catch (tickErr) {
+            clearRollTimer(targetMode);
+            s.isRolling = false;
+            if (rollBtn) rollBtn.disabled = s.finished || s.awaitingTrade || s.awaitingAccidentRoll;
+            console.error("サイコロ演出エラー:", tickErr);
+          }
+        }, 70);
+      } catch (err) {
+        clearRollTimer(mode);
+        if (state[mode]) {
+          state[mode].isRolling = false;
+        }
+        const rollBtn = document.getElementById(`${mode}-roll-btn`);
+        if (rollBtn) rollBtn.disabled = false;
+        console.error("サイコロ処理エラー:", err);
+      }
+    }
+
+    function rollAccidentDice(mode) {
+      try {
+        const targetMode = mode === "export" ? "export" : "import";
+        const s = state[targetMode];
+        const activePlayer = getActivePlayer(s);
+        if (!s || !activePlayer || !s.awaitingAccidentRoll || s.isRolling || s.finished) {
+          return;
+        }
+
+        clearRollTimer(targetMode);
+        s.isRolling = true;
+
+        const accBtn = document.getElementById(`${targetMode}-accident-roll-btn`);
+        const accPreviewEl = document.getElementById(`${targetMode}-accident-dice-preview`);
+        const msgEl = document.getElementById(`${targetMode}-dice-msg`);
+
+        if (accBtn) accBtn.disabled = true;
+
+        if (accPreviewEl) {
+          accPreviewEl.classList.remove("dice-pop", "dice-shake", "dice-rolling-anim");
+          void accPreviewEl.offsetWidth;
+          accPreviewEl.classList.add("dice-shake", "dice-rolling-anim");
+        }
+
+        const finalA = Math.floor(Math.random() * 6) + 1;
+        const finalB = Math.floor(Math.random() * 6) + 1;
+
+        let tick = 0;
+        const totalTicks = 8;
+
+        const updateAccidentFrame = (a, b, isFinal) => {
+          const sumAB = a + b;
+          if (accPreviewEl) {
+            accPreviewEl.innerHTML = `
+              <span class="text-xl">${DICE_FACES[a] || "🎲"}</span>
+              <span class="text-xl">${DICE_FACES[b] || "🎲"}</span>
+              <span class="font-extrabold text-purple-950 text-sm">左${a}＋右${b}＝「${sumAB}」</span>
+            `;
+          }
+          if (msgEl && !isFinal) {
+            msgEl.textContent = `${PLAYER_NAMES[s.currentPlayerIdx]}がアクシデントのサイコロを振っています...（左：${a}・右：${b}・番号：${sumAB}）`;
+          }
+        };
+
+        updateAccidentFrame(
+          Math.floor(Math.random() * 6) + 1,
+          Math.floor(Math.random() * 6) + 1,
+          false
+        );
+
+        rollTimers[targetMode] = window.setInterval(() => {
+          try {
+            tick += 1;
+            const isFinal = tick >= totalTicks;
+            const a = isFinal ? finalA : (Math.floor(Math.random() * 6) + 1);
+            const b = isFinal ? finalB : (Math.floor(Math.random() * 6) + 1);
+
+            updateAccidentFrame(a, b, isFinal);
+
+            if (isFinal) {
+              clearRollTimer(targetMode);
+
+              const pickedSum = finalA + finalB;
+              const acc = ACCIDENT_BY_SUM[pickedSum] || ACCIDENT_BY_SUM[7];
+              const nextRate = applyRateChange(s.rate, acc.delta);
+              const currentP = getActivePlayer(s);
+
+              updateRateRecordAtCurrentRoll(targetMode, nextRate);
+              s.lastAccidentDice1 = finalA;
+              s.lastAccidentDice2 = finalB;
+              s.lastAccident = acc;
+              s.lastMove = {
+                ...(s.lastMove || { sum: 7, isDouble: false, isSevenAccident: true }),
+                deltaRate: acc.delta,
+                label: `アクシデント「${pickedSum}」：${acc.label}`,
+                accidentDetail: acc
+              };
+              s.isRolling = false;
+
+              if (accPreviewEl) {
+                accPreviewEl.classList.remove("dice-shake", "dice-rolling-anim", "dice-pop");
+                void accPreviewEl.offsetWidth;
+                accPreviewEl.classList.add("dice-pop");
+              }
+
+              const playerLabel = PLAYER_NAMES[s.currentPlayerIdx] || "プレイヤー";
+              const actionWord = targetMode === "import" ? "購入" : "輸出";
+              const forcedResult = applyMandatoryFinalUnitsIfNeeded(targetMode, currentP, s.rate);
+
+              if (forcedResult.forced) {
+                const summaryText = `${playerLabel}のアクシデント「${pickedSum}」（${acc.label}→1ドル＝${s.rate}円）：10回目のため残り${forcedResult.forcedQty}個を${actionWord}しました。`;
+                advanceTurnOrFinishRound(targetMode, summaryText);
+              } else {
+                s.awaitingAccidentRoll = false;
+                s.awaitingTrade = true;
+                render(targetMode);
+                if (msgEl) {
+                  msgEl.textContent =
+                    `アクシデント「${pickedSum}」（左 ${finalA}・右 ${finalB}）：${acc.text}（${acc.label}）→ 為替レートは 1ドル＝${s.rate}円 になりました。今回の取引個数を選んでください。`;
+                }
+              }
+            }
+          } catch (tickErr) {
+            clearRollTimer(targetMode);
+            s.isRolling = false;
+            if (accBtn) accBtn.disabled = false;
+            console.error("アクシデントサイコロ演出エラー:", tickErr);
+          }
+        }, 70);
+      } catch (err) {
+        clearRollTimer(mode);
+        if (state[mode]) {
+          state[mode].isRolling = false;
+        }
+        const accBtn = document.getElementById(`${mode}-accident-roll-btn`);
+        if (accBtn) accBtn.disabled = false;
+        console.error("アクシデントサイコロ処理エラー:", err);
+      }
+    }
+
+    function chooseTrade(mode, qty) {
+      try {
+        const targetMode = mode === "export" ? "export" : "import";
+        const s = state[targetMode];
+        const currentP = getActivePlayer(s);
+        if (!s || !currentP || !s.awaitingTrade || s.awaitingAccidentRoll || s.isRolling || s.finished) return;
+
+        const numericQty = Number(qty);
+        const remainingUnits = Math.max(0, TARGET_UNITS - currentP.tradedCount);
+        if (!Number.isInteger(numericQty) || numericQty < 0 || numericQty > 2 || numericQty > remainingUnits) return;
+
+        recordUnitsForPlayer(targetMode, currentP, numericQty, s.rate);
+
+        const prevPlayerName = PLAYER_NAMES[s.currentPlayerIdx] || "プレイヤー";
+        const nextIdx = findNextActivePlayerIndex(s, s.currentPlayerIdx);
+        const transitionMsg = nextIdx === -1
+          ? "全員の取引が終了しました！結果発表（順位発表）を確認しましょう。"
+          : `${prevPlayerName}が${numericQty}個を記録しました。次は${PLAYER_NAMES[nextIdx] || "次のプレイヤー"}の番です。「サイコロを振る」を押してください。`;
+
+        advanceTurnOrFinishRound(targetMode, transitionMsg);
+      } catch (err) {
+        console.error("取引確定エラー:", err);
+      }
+    }
+
+    function render(mode) {
+      const targetMode = mode === "export" ? "export" : "import";
+      const s = state[targetMode];
+      if (!s || !Array.isArray(s.players) || s.players.length === 0) return;
+
+      const isImport = targetMode === "import";
+      const activePlayer = getActivePlayer(s);
+      const viewedIdx = Math.min(s.players.length - 1, Math.max(0, Number.isInteger(s.viewedPlayerIdx) ? s.viewedPlayerIdx : 0));
+      s.viewedPlayerIdx = viewedIdx;
+      const viewedPlayer = s.players[viewedIdx] || activePlayer;
+
+      const rateHistoryArr = Array.isArray(activePlayer.rateHistory) ? activePlayer.rateHistory : [];
+      const prevHistoryIdx = activePlayer.rollCount >= 2
+        ? Math.min(rateHistoryArr.length - 1, activePlayer.rollCount - 2)
+        : -1;
+      const prevRateInHistory = prevHistoryIdx >= 0 ? rateHistoryArr[prevHistoryIdx] : INITIAL_RATE;
+      const beforeAccidentRate = typeof prevRateInHistory === "number" && Number.isFinite(prevRateInHistory)
+        ? normalizeRate(prevRateInHistory)
+        : INITIAL_RATE;
+
+      const setText = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.textContent = value;
+        }
+      };
+
+      [2, 3].forEach((cnt) => {
+        const btn = document.getElementById(`${targetMode}-count-${cnt}`);
+        if (!btn) return;
+        const active = s.playerCount === cnt;
+        btn.className = active
+          ? "px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-slate-900 text-white shadow-xs"
+          : "px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-700 border border-slate-300 hover:bg-slate-100";
+      });
+
+      const turnBadgeEl = document.getElementById(`${targetMode}-turn-badge`);
+      if (turnBadgeEl) {
+        if (s.finished) {
+          turnBadgeEl.textContent = "全員の取引が終了しました";
+          turnBadgeEl.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-600 text-white";
+        } else {
+          turnBadgeEl.textContent = `現在の手番：${PLAYER_NAMES[s.currentPlayerIdx]}`;
+          turnBadgeEl.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white";
+        }
+      }
+
+      const scoreboardEl = document.getElementById(`${targetMode}-scoreboard`);
+      if (scoreboardEl) {
+        scoreboardEl.className = s.playerCount === 3
+          ? "grid grid-cols-1 md:grid-cols-3 gap-2"
+          : "grid grid-cols-1 md:grid-cols-2 gap-2";
+
+        scoreboardEl.innerHTML = s.players.map((p, idx) => {
+          const isTurn = !s.finished && idx === s.currentPlayerIdx;
+          const totalAmt = getPlayerTotalAmount(p);
+          const totalText = isImport
+            ? `${totalAmt.toLocaleString()}円`
+            : `${totalAmt.toFixed(2)}ドル`;
+          const statusLabel = isPlayerDone(p)
+            ? "完了"
+            : isTurn
+              ? (s.awaitingTrade ? "取引選択中" : s.awaitingAccidentRoll ? "アクシデント待ち" : "サイコロ番")
+              : "待機中";
+
+          return `
+            <div
+              onclick="selectViewedPlayer('${targetMode}', ${idx})"
+              class="rounded-xl p-2.5 border transition cursor-pointer ${
+                isTurn
+                  ? "bg-white border-blue-500 ring-2 ring-blue-200 player-pill-active"
+                  : idx === viewedIdx
+                    ? "bg-white border-slate-400"
+                    : "bg-white/80 border-slate-200 hover:border-slate-300"
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-extrabold text-xs sm:text-sm text-slate-900">${PLAYER_NAMES[idx]}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  isTurn
+                    ? "bg-blue-100 text-blue-800"
+                    : isPlayerDone(p)
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-100 text-slate-600"
+                }">${statusLabel}</span>
+              </div>
+              <div class="mt-1.5 flex items-baseline justify-between gap-2 text-xs text-slate-600">
+                <span>回数：<strong class="text-slate-900">${p.rollCount}/${MAX_ROLLS_PER_ROUND}</strong></span>
+                <span>${isImport ? "購入" : "輸出"}：<strong class="text-emerald-700">${p.tradedCount}/${TARGET_UNITS}個</strong></span>
+                <span>合計：<strong class="text-xs sm:text-sm text-blue-900">${totalText}</strong></span>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      setText(`${targetMode}-rate`, `${s.rate}円`);
+      setText(`${targetMode}-rolls`, `${activePlayer.rollCount} / ${MAX_ROLLS_PER_ROUND}`);
+      const countText = `${activePlayer.tradedCount} / ${TARGET_UNITS}個`;
+      setText(`${targetMode}-bought`, countText);
+      setText(`${targetMode}-sold`, countText);
+
+      const unitPriceEl = document.getElementById(`${targetMode}-unit-price`);
+      if (unitPriceEl) {
+        if (isImport) {
+          unitPriceEl.textContent = `今のレートでの1個あたりの値段：${IMPORT_UNIT_USD * s.rate}円（${IMPORT_UNIT_USD}ドル × ${s.rate}円）`;
+        } else {
+          const usdPrice = (EXPORT_UNIT_JPY / s.rate).toFixed(2);
+          unitPriceEl.textContent = `今のレートでの1個あたりの値段：${usdPrice}ドル（50,000円 ÷ ${s.rate}円）`;
+        }
+      }
+
+      const d1El = document.getElementById(`${targetMode}-dice-1`);
+      const d2El = document.getElementById(`${targetMode}-dice-2`);
+      const d1NumEl = document.getElementById(`${targetMode}-dice-1-num`);
+      const d2NumEl = document.getElementById(`${targetMode}-dice-2-num`);
+      const detailEl = document.getElementById(`${targetMode}-dice-detail`);
+
+      if (s.lastDice1 && s.lastDice2) {
+        if (d1El) {
+          const sp = d1El.querySelector("span:first-child");
+          if (sp) sp.textContent = DICE_FACES[s.lastDice1];
+        }
+        if (d2El) {
+          const sp = d2El.querySelector("span:first-child");
+          if (sp) sp.textContent = DICE_FACES[s.lastDice2];
+        }
+        if (d1NumEl) d1NumEl.textContent = String(s.lastDice1);
+        if (d2NumEl) d2NumEl.textContent = String(s.lastDice2);
+        if (detailEl) {
+          detailEl.innerHTML = `
+            <span class="font-semibold text-slate-600">左：</span><span class="font-extrabold text-slate-900 mr-2.5">${s.lastDice1}</span>
+            <span class="font-semibold text-slate-600">右：</span><span class="font-extrabold text-slate-900 mr-2.5">${s.lastDice2}</span>
+            <span class="font-semibold text-slate-600">合計：</span><span class="font-extrabold text-blue-800 mr-2">${s.lastSum}</span>
+            ${s.lastMove?.isDouble ? `<span class="inline-block px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300 mr-2">ぞろ目</span>` : ""}
+            <span class="font-bold text-slate-800">→ ${s.lastMove?.label || ""}</span>
+          `;
+        }
+      } else {
+        if (d1NumEl) d1NumEl.textContent = "-";
+        if (d2NumEl) d2NumEl.textContent = "-";
+        if (detailEl) {
+          detailEl.innerHTML = `
+            <span class="font-semibold text-slate-600">左：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+            <span class="font-semibold text-slate-600">右：</span><span class="font-extrabold text-slate-900 mr-2.5">-</span>
+            <span class="font-semibold text-slate-600">合計：</span><span class="font-extrabold text-blue-800">-</span>
+          `;
+        }
+      }
+
+      const rollBtn = document.getElementById(`${targetMode}-roll-btn`);
+      if (rollBtn) {
+        rollBtn.disabled =
+          s.isRolling ||
+          s.awaitingTrade ||
+          s.awaitingAccidentRoll ||
+          s.finished ||
+          isPlayerDone(activePlayer);
+      }
+
+      const remainingUnits = Math.max(0, TARGET_UNITS - activePlayer.tradedCount);
+      [0, 1, 2].forEach((q) => {
+        const btn = document.getElementById(`${targetMode}-qty-${q}`);
+        if (!btn) return;
+        const canPick = s.awaitingTrade && !s.awaitingAccidentRoll && !s.isRolling && !s.finished && q <= remainingUnits;
+        btn.disabled = !canPick;
+      });
+
+      const bannerEl = document.getElementById(`${targetMode}-accident-banner`);
+      if (bannerEl) {
+        if (s.lastMove?.isSevenAccident) {
+          bannerEl.classList.remove("hidden");
+          if (s.awaitingAccidentRoll || !s.lastAccident) {
+            bannerEl.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-extrabold text-sm sm:text-base">⚡ アクシデントチャレンジ発生！（サイコロ合計 7）</div>
+                  <div class="font-semibold text-xs mt-0.5">
+                    自分で2個のサイコロを振って番号（2〜12）を決めましょう！
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <div id="${targetMode}-accident-dice-preview" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-purple-300 shadow-xs">
+                    <span class="text-lg">🎲</span>
+                    <span class="text-lg">🎲</span>
+                    <span class="font-extrabold text-purple-900 text-xs">番号：未決定</span>
+                  </div>
+                  <button
+                    type="button"
+                    id="${targetMode}-accident-roll-btn"
+                    onclick="rollAccidentDice('${targetMode}')"
+                    ${s.isRolling ? "disabled" : ""}
+                    class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm bg-purple-600 hover:bg-purple-700 text-white shadow-xs cursor-pointer disabled:bg-purple-300 disabled:cursor-not-allowed transition"
+                  >
+                    アクシデントのサイコロを振る
+                  </button>
+                </div>
+              </div>
+            `;
+          } else {
+            const diceInfo = (s.lastAccidentDice1 && s.lastAccidentDice2)
+              ? `（アクシデントサイコロ：左 ${s.lastAccidentDice1}・右 ${s.lastAccidentDice2} → 合計「${s.lastAccident.sum}」）`
+              : `（番号「${s.lastAccident.sum}」）`;
+            bannerEl.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-extrabold text-sm">⚡ アクシデントチャレンジ確定！${diceInfo}</div>
+                <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-white border border-purple-300 text-purple-900">
+                  ${s.lastAccident.label}（${beforeAccidentRate}円 → ${s.rate}円）
+                </span>
+              </div>
+              <div class="font-semibold text-xs sm:text-sm">${s.lastAccident.text}</div>
+            `;
+          }
+        } else {
+          bannerEl.classList.add("hidden");
+          bannerEl.innerHTML = "";
+        }
+      }
+
+      const resultPanelEl = document.getElementById(`${targetMode}-result-panel`);
+      if (resultPanelEl) {
+        if (s.finished) {
+          const ranked = getRankedPlayers(s);
+          const criteriaText = isImport
+            ? "輸入した合計金額が一番安い（少ない）人が1位です！"
+            : "米国の値段（合計ドル）が一番安い（少ない）人が1位で、アメリカ人に買いやすい価格で売れました！";
+
+          const medals = { 1: "🥇 1位", 2: "🥈 2位", 3: "🥉 3位" };
+          const rankCardsHtml = ranked.map((item) => {
+            const amountText = isImport
+              ? `${item.totalAmount.toLocaleString()}円`
+              : `${item.totalAmount.toFixed(2)}ドル`;
+            const rankBadge = medals[item.rank] || `${item.rank}位`;
+            const isFirst = item.rank === 1;
+
+            return `
+              <div class="rounded-xl p-3 border ${
+                isFirst
+                  ? "bg-amber-100/80 border-amber-400 shadow-xs"
+                  : "bg-white border-slate-200"
+              }">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs sm:text-sm font-extrabold text-amber-950">${rankBadge}</span>
+                  <span class="text-[11px] font-bold text-slate-600">${item.tradedCount}/${TARGET_UNITS}個（${item.rollCount}回）</span>
+                </div>
+                <div class="mt-1 flex items-baseline justify-between gap-2">
+                  <span class="text-sm sm:text-base font-extrabold text-slate-900">${item.name}</span>
+                  <span class="text-base sm:text-lg font-extrabold text-blue-900">${amountText}</span>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          const nextActionHtml = isImport
+            ? `<button
+                 type="button"
+                 onclick="proceedToExportRound()"
+                 class="px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer transition"
+               >
+                 2回戦（輸出編）へ進む →
+               </button>`
+            : `<button
+                 type="button"
+                 onclick="resetGame('export')"
+                 class="px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer transition"
+               >
+                 2回戦をもう一度遊ぶ
+               </button>`;
+
+          const rankGridClass = s.playerCount === 3
+            ? "grid grid-cols-1 md:grid-cols-3 gap-2.5"
+            : "grid grid-cols-1 md:grid-cols-2 gap-2.5";
+
+          resultPanelEl.classList.remove("hidden");
+          resultPanelEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-200 pb-2.5">
+              <div>
+                <div class="text-base sm:text-lg font-extrabold text-slate-900">
+                  🏆 ${isImport ? "1回戦（輸入編）" : "2回戦（輸出編）"} 結果発表（順位発表）
+                </div>
+                <p class="text-xs font-semibold text-slate-700 mt-0.5">${criteriaText}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${nextActionHtml}
+              </div>
+            </div>
+            <div class="${rankGridClass}">
+              ${rankCardsHtml}
+            </div>
+          `;
+        } else {
+          resultPanelEl.classList.add("hidden");
+          resultPanelEl.innerHTML = "";
+        }
+      }
+
+      const sheetTabsEl = document.getElementById(`${targetMode}-sheet-tabs`);
+      if (sheetTabsEl) {
+        sheetTabsEl.innerHTML = s.players.map((_, idx) => {
+          const selected = idx === viewedIdx;
+          return `
+            <button
+              type="button"
+              onclick="selectViewedPlayer('${targetMode}', ${idx})"
+              class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                selected
+                  ? "bg-blue-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }"
+            >
+              ${PLAYER_NAMES[idx]}の記録表
+            </button>
+          `;
+        }).join("");
+      }
+      setText(`${targetMode}-sheet-caption`, `${PLAYER_NAMES[viewedIdx]}の記録表を表示中`);
+
+      const itemsTbody = document.getElementById(`${targetMode}-items-tbody`);
+      if (itemsTbody) {
+        const totalAmount = getPlayerTotalAmount(viewedPlayer);
+        const formattedTotal = isImport
+          ? `${totalAmount.toLocaleString()}円`
+          : `${totalAmount.toFixed(2)}ドル`;
+
+        const unitLabels = ["１個目", "２個目", "３個目", "４個目", "５個目", "６個目"];
+        const unitRecords = Array.isArray(viewedPlayer.unitRecords) ? viewedPlayer.unitRecords : [];
+        itemsTbody.innerHTML = unitRecords.map((rec, idx) => {
+          const safeRec = rec || {};
+          const rateText = safeRec.rate !== null && safeRec.rate !== undefined && Number.isFinite(Number(safeRec.rate))
+            ? `${normalizeRate(safeRec.rate)}`
+            : "";
+          const priceText = safeRec.amount !== null && safeRec.amount !== undefined && Number.isFinite(Number(safeRec.amount))
+            ? (isImport ? `${Number(safeRec.amount).toLocaleString()}` : `${Number(safeRec.amount).toFixed(2)}`)
+            : "0";
+          const unitSuffix = isImport ? "円" : "ドル";
+
+          const totalCellHtml = idx === 0
+            ? `<td rowspan="${TARGET_UNITS}" class="align-middle bg-blue-50/70">
+                 <div class="text-xl sm:text-2xl font-extrabold text-slate-900 whitespace-nowrap">${formattedTotal}</div>
+               </td>`
+            : "";
+
+          return `
+            <tr>
+              <td class="font-bold text-slate-800">${unitLabels[idx]}</td>
+              <td class="text-right font-semibold text-slate-700 w-24">１ドル＝</td>
+              <td class="font-extrabold text-blue-900 w-24">${rateText}</td>
+              <td class="font-extrabold text-slate-900 w-28">${priceText}</td>
+              <td class="text-left font-semibold text-slate-700 w-16">${unitSuffix}</td>
+              ${totalCellHtml}
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const ratesTbody = document.getElementById(`${targetMode}-rates-tbody`);
+      if (ratesTbody) {
+        const ordinalLabels = ["１回目", "２回目", "３回目", "４回目", "５回目", "６回目", "７回目", "８回目", "９回目", "１０回目"];
+        const viewedRateHistory = Array.isArray(viewedPlayer.rateHistory) ? viewedPlayer.rateHistory : [];
+
+        let startRateText = "";
+        if (viewedIdx === 0) {
+          startRateText = `1ドル=${INITIAL_RATE}`;
+        } else {
+          const prevPlayer = s.players[viewedIdx - 1];
+          const prevFirstRollRate = prevPlayer && Array.isArray(prevPlayer.rateHistory)
+            ? prevPlayer.rateHistory[0]
+            : null;
+          startRateText = (typeof prevFirstRollRate === "number" && Number.isFinite(prevFirstRollRate))
+            ? `1ドル=${normalizeRate(prevFirstRollRate)}`
+            : "";
+        }
+
+        let rateRowsHtml = `
+          <tr>
+            <td class="rate-label-cell font-bold text-slate-800">スタート</td>
+            <td class="rate-value-cell font-extrabold text-blue-900">${startRateText}</td>
+            <td class="rate-unit-cell font-semibold text-slate-600">円</td>
+            <td class="bg-slate-50"></td>
+            <td class="bg-slate-50"></td>
+            <td class="bg-slate-50"></td>
+          </tr>
+        `;
+
+        for (let i = 0; i < 5; i++) {
+          const leftIdx = i;
+          const leftLabel = ordinalLabels[leftIdx];
+          const rawLeft = viewedRateHistory[leftIdx];
+          const leftVal = (typeof rawLeft === "number" && Number.isFinite(rawLeft)) ? `${normalizeRate(rawLeft)}` : "";
+
+          const rightIdx = i + 5;
+          const rightLabel = ordinalLabels[rightIdx];
+          const rawRight = viewedRateHistory[rightIdx];
+          const rightVal = (typeof rawRight === "number" && Number.isFinite(rawRight)) ? `${normalizeRate(rawRight)}` : "";
+
+          rateRowsHtml += `
+            <tr>
+              <td class="rate-label-cell font-bold text-slate-800">${leftLabel}</td>
+              <td class="rate-value-cell font-extrabold text-blue-900">${leftVal}</td>
+              <td class="rate-unit-cell font-semibold text-slate-600">円</td>
+              <td class="rate-label-cell font-bold text-slate-800">${rightLabel}</td>
+              <td class="rate-value-cell font-extrabold text-blue-900">${rightVal}</td>
+              <td class="rate-unit-cell font-semibold text-slate-600">円</td>
+            </tr>
+          `;
+        }
+        ratesTbody.innerHTML = rateRowsHtml;
+      }
+    }
+
+    function renderAccidentTable() {
+      const tbody = document.getElementById("accident-list-tbody");
+      if (!tbody) return;
+      tbody.innerHTML = Object.values(ACCIDENT_BY_SUM).map((item) => {
+        const badgeClass = item.delta < 0
+          ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+          : item.delta > 0
+            ? "bg-rose-100 text-rose-800 border-rose-300"
+            : "bg-slate-100 text-slate-700 border-slate-300";
+
+        return `
+          <tr>
+            <td class="text-center font-extrabold text-slate-900">「${item.sum}」</td>
+            <td class="font-medium text-slate-800">${item.text}</td>
+            <td class="text-center">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${badgeClass}">
+                ${item.label}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function initApp() {
+      window.addEventListener("beforeunload", clearAllRollTimers);
+      renderAccidentTable();
+      render("import");
+      render("export");
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
